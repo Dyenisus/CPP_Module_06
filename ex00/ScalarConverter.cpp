@@ -13,6 +13,7 @@
 #include "ScalarConverter.hpp"
 #include <iostream>
 #include <iomanip>
+#include <sstream>
 #include <cstdlib>
 #include <cerrno>
 #include <cmath>
@@ -90,8 +91,27 @@ static void printInt(double d)
 	std::cout << std::endl;
 }
 
-// Prints "x.0" for whole values, otherwise the shortest default form.
-static void printFloating(double v, const char *suffix, int precision)
+static std::string formatPrecision(double v, int precision)
+{
+	std::ostringstream oss;
+	oss << std::setprecision(precision) << v;
+	return oss.str();
+}
+
+// True if the text reads back to the same value at the target type's precision.
+static bool readsBack(const std::string &s, double v, bool isFloat)
+{
+	double back = std::strtod(s.c_str(), NULL);
+	if (isFloat)
+		return static_cast<float>(back) == static_cast<float>(v);
+	return back == v;
+}
+
+// Prints "x.0" for whole values. Otherwise uses digits10 significant digits,
+// or the full 9 (float) / 17 (double) when digits10 would hide the real value.
+// (max_digits10 is C++11, so the values are written out for C++98.)
+static void printFloating(double v, const char *suffix, int precision,
+	bool isFloat)
 {
 	if (std::isnan(v))
 		std::cout << "nan";
@@ -100,7 +120,14 @@ static void printFloating(double v, const char *suffix, int precision)
 	else if (v == std::floor(v) && std::fabs(v) < 1e16)
 		std::cout << std::fixed << std::setprecision(1) << v;
 	else
-		std::cout << std::setprecision(precision) << v;
+	{
+		std::string s = formatPrecision(v, precision);
+		if (!readsBack(s, v, isFloat))
+			s = formatPrecision(v, isFloat ? 9 : 17);
+		if (s.find_first_of(".eE") == std::string::npos)
+			s += ".0";
+		std::cout << s;
+	}
 	std::cout.unsetf(std::ios::fixed);
 	std::cout << suffix << std::endl;
 }
@@ -116,13 +143,13 @@ static void printFloat(double d)
 	}
 	float f = static_cast<float>(d);
 	printFloating(static_cast<double>(f), "f",
-		std::numeric_limits<float>::digits10);
+		std::numeric_limits<float>::digits10, true);
 }
 
 static void printDouble(double d)
 {
 	std::cout << "double: ";
-	printFloating(d, "", std::numeric_limits<double>::digits10);
+	printFloating(d, "", std::numeric_limits<double>::digits10, false);
 }
 
 static void printAll(double d)
@@ -161,7 +188,13 @@ void ScalarConverter::convert(const std::string &literal)
 			long l = std::strtol(str, &end, 10);
 			// Too big for int but still a valid number: let float/double show it.
 			if (errno == ERANGE || l < INT_MIN || l > INT_MAX)
-				return printAll(std::strtod(str, &end));
+			{
+				errno = 0;
+				double d = std::strtod(str, &end);
+				if (errno == ERANGE)
+					return printImpossible();
+				return printAll(d);
+			}
 			printAll(static_cast<double>(static_cast<int>(l)));
 			break;
 		}
