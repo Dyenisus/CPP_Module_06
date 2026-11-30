@@ -1,0 +1,187 @@
+/* ************************************************************************** */
+/*                                                                            */
+/*                                                        :::      ::::::::   */
+/*   ScalarConverter.cpp                                :+:      :+:    :+:   */
+/*                                                    +:+ +:+         +:+     */
+/*   By: yesoytur <yesoytur@student.42istanbul.c    +#+  +:+       +#+        */
+/*                                                +#+#+#+#+#+   +#+           */
+/*   Created: 2026/11/30 19:10:54 by yesoytur          #+#    #+#             */
+/*   Updated: 2026/11/30 19:10:55 by yesoytur         ###   ########.fr       */
+/*                                                                            */
+/* ************************************************************************** */
+
+#include "ScalarConverter.hpp"
+#include <iostream>
+#include <iomanip>
+#include <cstdlib>
+#include <cerrno>
+#include <cmath>
+#include <cctype>
+#include <climits>
+#include <limits>
+
+ScalarConverter::ScalarConverter() {}
+ScalarConverter::ScalarConverter(const ScalarConverter &other) { (void)other; }
+ScalarConverter &ScalarConverter::operator=(const ScalarConverter &other)
+{
+	(void)other;
+	return *this;
+}
+ScalarConverter::~ScalarConverter() {}
+
+enum e_type { CHAR, INT, FLOAT, DOUBLE, PSEUDO, INVALID };
+
+static e_type detectType(const std::string &s)
+{
+	if (s.length() == 1 && !std::isdigit(static_cast<unsigned char>(s[0])))
+		return CHAR;
+	if (s == "nan" || s == "nanf" || s == "+inf" || s == "-inf"
+		|| s == "+inff" || s == "-inff" || s == "inf" || s == "inff")
+		return PSEUDO;
+
+	size_t i = 0;
+	if (s[i] == '+' || s[i] == '-')
+		i++;
+	size_t digits = 0;
+	while (i < s.length() && std::isdigit(static_cast<unsigned char>(s[i])))
+	{
+		i++;
+		digits++;
+	}
+	if (i == s.length())
+		return digits ? INT : INVALID;
+	if (s[i] != '.')
+		return INVALID;
+	i++;
+	while (i < s.length() && std::isdigit(static_cast<unsigned char>(s[i])))
+	{
+		i++;
+		digits++;
+	}
+	if (digits == 0)
+		return INVALID;
+	if (i == s.length())
+		return DOUBLE;
+	if (s[i] == 'f' && i + 1 == s.length())
+		return FLOAT;
+	return INVALID;
+}
+
+static void printChar(double d)
+{
+	std::cout << "char: ";
+	if (std::isnan(d) || d < 0 || d > 127)
+		std::cout << "impossible";
+	else if (!std::isprint(static_cast<int>(d)))
+		std::cout << "Non displayable";
+	else
+		std::cout << "'" << static_cast<char>(d) << "'";
+	std::cout << std::endl;
+}
+
+static void printInt(double d)
+{
+	std::cout << "int: ";
+	if (std::isnan(d) || d < static_cast<double>(INT_MIN)
+		|| d > static_cast<double>(INT_MAX))
+		std::cout << "impossible";
+	else
+		std::cout << static_cast<int>(d);
+	std::cout << std::endl;
+}
+
+// Prints "x.0" for whole values, otherwise the shortest default form.
+static void printFloating(double v, const char *suffix, int precision)
+{
+	if (std::isnan(v))
+		std::cout << "nan";
+	else if (std::isinf(v))
+		std::cout << (v > 0 ? "+inf" : "-inf");
+	else if (v == std::floor(v) && std::fabs(v) < 1e7)
+		std::cout << std::fixed << std::setprecision(1) << v;
+	else
+		std::cout << std::setprecision(precision) << v;
+	std::cout.unsetf(std::ios::fixed);
+	std::cout << suffix << std::endl;
+}
+
+static void printFloat(double d)
+{
+	std::cout << "float: ";
+	if (!std::isnan(d) && !std::isinf(d)
+		&& std::fabs(d) > std::numeric_limits<float>::max())
+	{
+		std::cout << "impossible" << std::endl;
+		return;
+	}
+	float f = static_cast<float>(d);
+	printFloating(static_cast<double>(f), "f",
+		std::numeric_limits<float>::digits10);
+}
+
+static void printDouble(double d)
+{
+	std::cout << "double: ";
+	printFloating(d, "", std::numeric_limits<double>::digits10);
+}
+
+static void printAll(double d)
+{
+	printChar(d);
+	printInt(d);
+	printFloat(d);
+	printDouble(d);
+}
+
+static void printImpossible()
+{
+	std::cout << "char: impossible" << std::endl
+		<< "int: impossible" << std::endl
+		<< "float: impossible" << std::endl
+		<< "double: impossible" << std::endl;
+}
+
+void ScalarConverter::convert(const std::string &literal)
+{
+	if (literal.empty())
+		return printImpossible();
+
+	e_type type = detectType(literal);
+	const char *str = literal.c_str();
+	char *end = NULL;
+
+	errno = 0;
+	switch (type)
+	{
+		case CHAR:
+			printAll(static_cast<double>(literal[0]));
+			break;
+		case INT:
+		{
+			long l = std::strtol(str, &end, 10);
+			if (errno == ERANGE || l < INT_MIN || l > INT_MAX)
+				return printImpossible();
+			printAll(static_cast<double>(static_cast<int>(l)));
+			break;
+		}
+		case FLOAT:
+		{
+			float f = std::strtof(str, &end);
+			if (errno == ERANGE)
+				return printImpossible();
+			printAll(static_cast<double>(f));
+			break;
+		}
+		case DOUBLE:
+		case PSEUDO:
+		{
+			double d = std::strtod(str, &end);
+			if (errno == ERANGE)
+				return printImpossible();
+			printAll(d);
+			break;
+		}
+		default:
+			printImpossible();
+	}
+}
