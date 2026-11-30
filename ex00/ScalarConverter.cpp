@@ -215,7 +215,9 @@ void ScalarConverter::convert(const std::string &literal)
 	switch (type)
 	{
 		case CHAR:
-			printAll(static_cast<double>(literal[0]));
+			// via unsigned char: a byte above 127 must not turn negative.
+			printAll(static_cast<double>(
+				static_cast<unsigned char>(literal[0])));
 			break;
 		case INT:
 		{
