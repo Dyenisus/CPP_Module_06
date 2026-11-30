@@ -96,15 +96,21 @@ static bool overflowsFloat(double d)
 		+ std::ldexp(1.0, 103);
 }
 
+// Same rule as int: the fraction is dropped (truncation toward zero) and the
+// result must be in [0, 127]. So -0.5 -> 0 and 127.9 -> 127, matching int.
 static void printChar(double d)
 {
 	std::cout << "char: ";
-	if (isNan(d) || d < 0 || d > 127)
-		std::cout << "impossible";
-	else if (!std::isprint(static_cast<int>(d)))
+	if (isNan(d) || d <= -1.0 || d >= 128.0)
+	{
+		std::cout << "impossible" << std::endl;
+		return;
+	}
+	int c = static_cast<int>(d);
+	if (!std::isprint(c))
 		std::cout << "Non displayable";
 	else
-		std::cout << "'" << static_cast<char>(d) << "'";
+		std::cout << "'" << static_cast<char>(c) << "'";
 	std::cout << std::endl;
 }
 
