@@ -97,7 +97,7 @@ static void printFloating(double v, const char *suffix, int precision)
 		std::cout << "nan";
 	else if (std::isinf(v))
 		std::cout << (v > 0 ? "+inf" : "-inf");
-	else if (v == std::floor(v) && std::fabs(v) < 1e7)
+	else if (v == std::floor(v) && std::fabs(v) < 1e16)
 		std::cout << std::fixed << std::setprecision(1) << v;
 	else
 		std::cout << std::setprecision(precision) << v;
@@ -159,8 +159,9 @@ void ScalarConverter::convert(const std::string &literal)
 		case INT:
 		{
 			long l = std::strtol(str, &end, 10);
+			// Too big for int but still a valid number: let float/double show it.
 			if (errno == ERANGE || l < INT_MIN || l > INT_MAX)
-				return printImpossible();
+				return printAll(std::strtod(str, &end));
 			printAll(static_cast<double>(static_cast<int>(l)));
 			break;
 		}
