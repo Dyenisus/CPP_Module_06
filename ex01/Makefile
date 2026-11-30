@@ -1,7 +1,7 @@
 NAME		= serializer
 CXX			= c++
 CXXFLAGS	= -Wall -Wextra -Werror -std=c++98
-SRCS		= main.cpp Serializer.cpp
+SRCS		= main.cpp Serializer.cpp Data.cpp
 HDRS		= Serializer.hpp Data.hpp
 OBJ_DIR		= obj
 OBJS		= $(addprefix $(OBJ_DIR)/, $(SRCS:.cpp=.o))
