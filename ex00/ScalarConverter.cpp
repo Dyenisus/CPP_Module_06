@@ -68,10 +68,38 @@ static e_type detectType(const std::string &s)
 	return INVALID;
 }
 
+// C++98 has no std::isnan / std::isinf (added in C++11).
+// NaN is the only value that is not equal to itself.
+static bool isNan(double d)
+{
+	return d != d;
+}
+
+static bool isInf(double d)
+{
+	return d == std::numeric_limits<double>::infinity()
+		|| d == -std::numeric_limits<double>::infinity();
+}
+
+// strtod sets ERANGE on overflow (returns +-HUGE_VAL) and on underflow
+// (returns ~0). Only overflow makes the conversion impossible.
+static bool strtodOverflowed(double d)
+{
+	return errno == ERANGE && (d == HUGE_VAL || d == -HUGE_VAL);
+}
+
+// A double rounds to a finite float below FLT_MAX + half a float step
+// (step at the top is 2^104); at or above that it becomes inf.
+static bool overflowsFloat(double d)
+{
+	return std::fabs(d) >= static_cast<double>(std::numeric_limits<float>::max())
+		+ std::ldexp(1.0, 103);
+}
+
 static void printChar(double d)
 {
 	std::cout << "char: ";
-	if (std::isnan(d) || d < 0 || d > 127)
+	if (isNan(d) || d < 0 || d > 127)
 		std::cout << "impossible";
 	else if (!std::isprint(static_cast<int>(d)))
 		std::cout << "Non displayable";
@@ -83,7 +111,7 @@ static void printChar(double d)
 static void printInt(double d)
 {
 	std::cout << "int: ";
-	if (std::isnan(d) || d < static_cast<double>(INT_MIN)
+	if (isNan(d) || d < static_cast<double>(INT_MIN)
 		|| d > static_cast<double>(INT_MAX))
 		std::cout << "impossible";
 	else
@@ -113,9 +141,9 @@ static bool readsBack(const std::string &s, double v, bool isFloat)
 static void printFloating(double v, const char *suffix, int precision,
 	bool isFloat)
 {
-	if (std::isnan(v))
+	if (isNan(v))
 		std::cout << "nan";
-	else if (std::isinf(v))
+	else if (isInf(v))
 		std::cout << (v > 0 ? "+inf" : "-inf");
 	else if (v == std::floor(v) && std::fabs(v) < 1e16)
 		std::cout << std::fixed << std::setprecision(1) << v;
@@ -135,8 +163,8 @@ static void printFloating(double v, const char *suffix, int precision,
 static void printFloat(double d)
 {
 	std::cout << "float: ";
-	if (!std::isnan(d) && !std::isinf(d)
-		&& std::fabs(d) > std::numeric_limits<float>::max())
+	if (!isNan(d) && !isInf(d)
+		&& overflowsFloat(d))
 	{
 		std::cout << "impossible" << std::endl;
 		return;
@@ -191,7 +219,7 @@ void ScalarConverter::convert(const std::string &literal)
 			{
 				errno = 0;
 				double d = std::strtod(str, &end);
-				if (errno == ERANGE)
+				if (strtodOverflowed(d))
 					return printImpossible();
 				return printAll(d);
 			}
@@ -200,9 +228,11 @@ void ScalarConverter::convert(const std::string &literal)
 		}
 		case FLOAT:
 		{
-			float f = std::strtof(str, &end);
-			if (errno == ERANGE)
+			// strtof is C99, not C++98: parse as double, then range-check for float.
+			double d = std::strtod(str, &end);
+			if (strtodOverflowed(d) || overflowsFloat(d))
 				return printImpossible();
+			float f = static_cast<float>(d);
 			printAll(static_cast<double>(f));
 			break;
 		}
@@ -210,7 +240,7 @@ void ScalarConverter::convert(const std::string &literal)
 		case PSEUDO:
 		{
 			double d = std::strtod(str, &end);
-			if (errno == ERANGE)
+			if (strtodOverflowed(d))
 				return printImpossible();
 			printAll(d);
 			break;
